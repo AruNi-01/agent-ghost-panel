@@ -1,0 +1,2 @@
+[console_scripts]
+agp = agent_ghost_pane.cli:main

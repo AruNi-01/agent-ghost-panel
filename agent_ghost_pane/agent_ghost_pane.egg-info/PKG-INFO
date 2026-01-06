@@ -1,0 +1,210 @@
+Metadata-Version: 2.4
+Name: agent-ghost-pane
+Version: 0.1.0
+Summary: 基于 Tmux 的通用 AI Agent 终端多路复用与交互增强框架
+Author-email: Your Name <your.email@example.com>
+License: MIT
+Keywords: tmux,ai-agent,terminal,multiplexer,opencode,claude-code,openai-codex
+Classifier: Development Status :: 3 - Alpha
+Classifier: Intended Audience :: Developers
+Classifier: License :: OSI Approved :: MIT License
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Topic :: Terminals
+Classifier: Topic :: Artificial Intelligence
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: libtmux>=0.30.0
+Requires-Dist: websockets>=12.0
+Requires-Dist: pyyaml>=6.0
+Requires-Dist: click>=8.1.0
+Requires-Dist: rich>=13.0.0
+Requires-Dist: asyncio-mqtt>=0.16.0
+Requires-Dist: pydantic>=2.0.0
+Requires-Dist: python-dotenv>=1.0.0
+Requires-Dist: watchdog>=4.0.0
+Provides-Extra: dev
+Requires-Dist: pytest>=7.4.0; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.21.0; extra == "dev"
+Requires-Dist: pytest-cov>=4.1.0; extra == "dev"
+Requires-Dist: black>=23.0.0; extra == "dev"
+Requires-Dist: ruff>=0.1.0; extra == "dev"
+Requires-Dist: mypy>=1.5.0; extra == "dev"
+Requires-Dist: pre-commit>=3.5.0; extra == "dev"
+
+# Agent Ghost Panel (AGP)
+
+> 终端 Agent 的隐形之手
+
+**Agent Ghost Panel (AGP)** 是一个基于 Tmux 的通用 AI Agent 终端多路复用与交互增强框架。
+
+## ✨ 特性
+
+- 🌙 **幽灵模式**：Agent 在后台静默运行，不阻塞用户交互
+- 📡 **多路复用**：动态创建和管理侧边面板
+- 🔄 **交互处理**：完美支持 ssh、sudo 等交互式命令
+- 🚀 **并行执行**：支持多任务并行处理和监控
+- 🔌 **通用集成**：支持 OpenCode、Claude Code、Codex CLI 等主流 Agent
+- 📦 **MCP 支持**：原生支持 Model Context Protocol
+
+## 🚀 快速开始
+
+### 1. 安装
+
+```bash
+# 克隆项目
+git clone https://github.com/yourname/agent-ghost-pane.git
+cd agent-ghost-pane
+
+# 安装依赖
+pip install -e .
+```
+
+### 2. 启动守护进程
+
+```bash
+# 启动 AGP 守护进程
+agp start
+
+# 或指定端口
+agp start --api-port 8765
+```
+
+### 3. 集成到 Agent
+
+#### OpenCode 集成
+
+```bash
+# 生成自定义工具代码
+agp generate opencode > ghost_tool.py
+
+# 将 ghost_tool.py 添加到 OpenCode 自定义工具目录
+```
+
+#### Claude Code 集成
+
+```bash
+# 安装 MCP Server
+agp install claude-code
+
+# 启动 MCP Server
+python ghost_mcp_server.py
+```
+
+#### Codex CLI 集成
+
+```bash
+# 安装 Shell 集成
+agp install codex
+
+# 添加到 ~/.bashrc 或 ~/.zshrc
+source ghost.sh
+```
+
+## 📖 使用指南
+
+### 基本命令
+
+```bash
+# 查看帮助
+agp --help
+
+# 查看状态
+agp status
+
+# 列出会话
+agp sessions
+
+# 附加到会话
+agp attach <session_id>
+
+# 销毁会话
+agp destroy <session_id>
+```
+
+### API 使用
+
+Ghost Panel 提供 WebSocket API：
+
+```python
+import asyncio
+import json
+import websockets
+
+async def main():
+    async with websockets.connect("ws://127.0.0.1:8765") as ws:
+        # 创建会话
+        await ws.send(json.dumps({
+            "action": "create_session",
+            "agent_type": "opencode"
+        }))
+        response = json.loads(await ws.recv())
+        print(response)
+        
+        # 执行命令
+        await ws.send(json.dumps({
+            "action": "execute",
+            "session_id": response["session_info"]["session_id"],
+            "pane_id": "%1",
+            "command": "git status"
+        }))
+
+asyncio.run(main())
+```
+
+## 🏗️ 架构设计
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      Agent Ghost Panel                       │
+├─────────────────────────────────────────────────────────────┤
+│  ┌─────────────────┐    ┌─────────────────┐    ┌──────────┐│
+│  │   Agent Layer   │◄──►│   Control Layer │◄──►│  Tmux    ││
+│  │                 │    │                 │    │          ││
+│  │ • OpenCode      │    │ • Ghost Daemon  │    │ • Session││
+│  │ • Claude Code   │    │ • API Server    │    │ • Window ││
+│  │ • Codex CLI     │    │ • Session Mgr   │    │ • Pane   ││
+│  └─────────────────┘    └─────────────────┘    └──────────┘│
+└─────────────────────────────────────────────────────────────┘
+```
+
+## 📦 核心模块
+
+- `core/` - 核心模块（守护进程、配置、事件总线）
+- `tmux/` - Tmux 交互层（会话管理、面板控制）
+- `api/` - API 层（网关、路由、数据模型）
+- `tools/` - 工具层（MCP 桥接、基础工具）
+- `integrations/` - Agent 集成（OpenCode、Claude Code、Codex）
+
+## 🔧 开发
+
+### 运行测试
+
+```bash
+pytest tests/
+```
+
+### 代码风格
+
+```bash
+# 格式化代码
+black src/
+
+# 检查代码
+ruff check src/
+```
+
+## 📄 许可证
+
+MIT License - 详见 [LICENSE](LICENSE) 文件
+
+## 🤝 贡献
+
+欢迎贡献代码！请提交 Pull Request 或 Issue。
+
+## 📞 联系方式
+
+- 项目主页：https://github.com/yourname/agent-ghost-pane
+- 问题反馈：https://github.com/yourname/agent-ghost-pane/issues

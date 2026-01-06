@@ -1,0 +1,60 @@
+{
+  "name": "agent-ghost-panel",
+  "version": "0.2.0",
+  "description": "基于 Tmux 的终端多路复用与交互增强",
+  "author": "Your Name",
+  "license": "MIT",
+  "entry": "__init__.py",
+  "plugin_class": "AGPOpenCodePlugin",
+  "capabilities": [
+    "commands",
+    "tools"
+  ],
+  "commands": [
+    {
+      "name": "diff",
+      "description": "在 tmux 新窗口显示 git diff（带颜色高亮）",
+      "usage": "/diff [file]",
+      "aliases": ["d"]
+    },
+    {
+      "name": "status",
+      "description": "查看 AGP 状态",
+      "usage": "/status",
+      "aliases": ["s"]
+    },
+    {
+      "name": "logs",
+      "description": "监控日志文件",
+      "usage": "/logs <log_file>",
+      "aliases": ["l"]
+    },
+    {
+      "name": "interactive",
+      "description": "打开交互式终端",
+      "usage": "/interactive [command]",
+      "aliases": ["i"]
+    },
+    {
+      "name": "sessions",
+      "description": "列出所有 tmux 会话",
+      "usage": "/sessions",
+      "aliases": ["ss"]
+    }
+  ],
+  "requirements": {
+    "python": ">=3.10",
+    "packages": [
+      "agent-ghost-pane"
+    ],
+    "system": {
+      "tmux": ">=2.0",
+      "lumen": "pip install lumen"
+    }
+  },
+  "configuration": {
+    "api_host": "127.0.0.1",
+    "api_port": 8765,
+    "tmux_session": "agp-opencode"
+  }
+}
