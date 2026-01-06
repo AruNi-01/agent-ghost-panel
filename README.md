@@ -19,7 +19,7 @@
 
 ```bash
 # 克隆项目
-git clone https://github.com/yourname/agent-ghost-pane.git
+git clone https://github.com/AruNi-01/agent-ghost-pane.git
 cd agent-ghost-pane
 
 # 安装依赖
@@ -257,5 +257,5 @@ MIT License - 详见 [LICENSE](LICENSE) 文件
 
 ## 📞 联系方式
 
-- 项目主页：https://github.com/yourname/agent-ghost-pane
-- 问题反馈：https://github.com/yourname/agent-ghost-pane/issues
+- 项目主页：https://github.com/AruNi-01/agent-ghost-pane
+- 问题反馈：https://github.com/AruNi-01/agent-ghost-pane/issues
