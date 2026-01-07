@@ -96,8 +96,105 @@ class APIGateway:
             return self._get_session(data)
         elif action == "status":
             return self._get_status()
+        elif action == "diff":
+            return await self._handle_diff(data)
+        elif action == "wind":
+            return await self._handle_wind(data)
         else:
             return {"error": f"Unknown action: {action}"}
+
+    async def _handle_wind(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """处理窗口导航请求"""
+        import subprocess
+        import os
+
+        direction = data.get("direction")  # "back" 或 "forward"
+        session_name = data.get("session")
+
+        if direction not in ["back", "forward"]:
+            return {"error": f"Invalid direction: {direction}"}
+
+        # 如果没有指定 session，且在 TMUX 中，则使用当前 session
+        target = session_name
+        if not target:
+            if os.environ.get("TMUX"):
+                result = subprocess.run(["tmux", "display-message", "-p", "#S"], capture_output=True, text=True)
+                target = result.stdout.strip()
+            else:
+                # 默认使用 agp-opencode
+                target = "agp-opencode"
+
+        # 检查会话是否存在
+        result = subprocess.run(["tmux", "has-session", "-t", target], capture_output=True)
+        if result.returncode != 0:
+            return {"error": f"Tmux session '{target}' not found"}
+
+        cmd = "last-window" if direction == "back" else "next-window"
+        try:
+            subprocess.run(["tmux", cmd, "-t", target], check=True, capture_output=True)
+            return {"success": True, "message": f"Switched {direction} in session '{target}'"}
+        except subprocess.CalledProcessError as e:
+            return {"error": f"Failed to switch window: {e.stderr.decode() if e.stderr else str(e)}"}
+
+    async def _handle_diff(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """处理 diff 请求"""
+        import os
+        import subprocess
+
+        session_name = data.get("session", "agp-opencode")
+        file_path = data.get("file")
+        window_name = data.get("window", "diff")
+
+        # 检查 lumen
+        result = subprocess.run(["which", "lumen"], capture_output=True)
+        if result.returncode != 0:
+            return {"error": "lumen is not installed. Please install it with 'pip install lumen'"}
+
+        try:
+            # 1. 检查会话
+            subprocess.run(["tmux", "has-session", "-t", session_name], check=True, capture_output=True)
+
+            # 2. 获取当前窗口 ID，用于返回
+            result = subprocess.run(
+                ["tmux", "display-message", "-p", "#{window_id}"],
+                capture_output=True, text=True
+            )
+            prev_window_id = result.stdout.strip()
+
+            # 3. 创建新窗口
+            result = subprocess.run(
+                ["tmux", "new-window", "-d", "-t", session_name, "-n", window_name, "-P", "-F", "#{window_id}"],
+                check=True, capture_output=True, text=True
+            )
+            new_window_id = result.stdout.strip()
+
+            # 4. 构建命令：执行完 lumen 后自动切回原窗口并销毁 diff 窗口
+            if file_path:
+                lumen_cmd = f"cd {file_path} && lumen diff"
+            else:
+                lumen_cmd = "lumen diff"
+
+            # 组合命令
+            full_cmd = f"{lumen_cmd}; tmux select-window -t {prev_window_id} && tmux kill-window -t {new_window_id}"
+
+            # 5. 发送命令
+            subprocess.run(
+                f"tmux send-keys -t {new_window_id} 'cd {os.getcwd()}' C-m",
+                shell=True, check=True, capture_output=True
+            )
+            subprocess.run(
+                f"tmux send-keys -t {new_window_id} '{full_cmd}' C-m",
+                shell=True, check=True, capture_output=True
+            )
+
+            # 6. 切换到新窗口
+            subprocess.run(["tmux", "select-window", "-t", new_window_id], check=True)
+
+            return {"success": True, "message": f"Diff window '{window_name}' created. It will auto-close after exit."}
+        except subprocess.CalledProcessError as e:
+            return {"error": f"Failed to execute tmux command: {e.stderr.decode() if e.stderr else str(e)}"}
+        except Exception as e:
+            return {"error": str(e)}
 
     async def _execute_command(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """执行命令"""
