@@ -34,9 +34,38 @@ def cli():
 @click.option("--config", "-c", type=Path, help="配置文件路径")
 @click.option("--api-host", default="127.0.0.1", help="API 主机地址")
 @click.option("--api-port", "-p", default=8765, help="API 端口")
-def start(config: Optional[Path], api_host: str, api_port: int):
+@click.option("--foreground", "-f", is_flag=True, default=False, help="在前台运行")
+def start(config: Optional[Path], api_host: str, api_port: int, foreground: bool):
     """启动 AGP 守护进程"""
-    click.echo("🚀 启动 Agent Ghost Panel...")
+    # Check if already running
+    if _is_port_open(api_port):
+        click.echo(f"⚠️  AGP 守护进程已在运行 (端口 {api_port})")
+        return
+
+    if not foreground:
+        click.echo("🚀 启动 Agent Ghost Panel (后台模式)...")
+
+        # Build command for background process
+        cmd = [sys.executable, "-m", "agent_ghost_pane", "start", "--foreground"]
+        if config:
+            cmd.extend(["--config", str(config)])
+        cmd.extend(["--api-host", api_host])
+        cmd.extend(["--api-port", str(api_port)])
+
+        # Spawn detached process
+        subprocess.Popen(
+            cmd,
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL
+        )
+        click.echo(f"✅ 守护进程已启动 (后台)")
+        click.echo(f"   API: http://{api_host}:{api_port}")
+        return
+
+    # Foreground execution (existing logic)
+    click.echo("🚀 启动 Agent Ghost Panel (前台模式)...")
 
     cfg = Config()
     if config:
@@ -50,6 +79,27 @@ def start(config: Optional[Path], api_host: str, api_port: int):
         asyncio.run(daemon.start())
     except KeyboardInterrupt:
         click.echo("\n👋 收到中断信号，正在停止...")
+
+
+@cli.command()
+@click.option("--config", "-c", type=Path, help="配置文件路径")
+@click.option("--api-host", default="127.0.0.1", help="API 主机地址")
+@click.option("--api-port", "-p", default=8765, help="API 端口")
+@click.option("--foreground", "-f", is_flag=True, default=False, help="在前台运行")
+@click.pass_context
+def restart(ctx, config: Optional[Path], api_host: str, api_port: int, foreground: bool):
+    """重启 AGP 守护进程"""
+    click.echo("🔄 正在重启 AGP...")
+
+    # Invoke stop
+    ctx.invoke(stop)
+
+    # Wait for shutdown
+    import time
+    time.sleep(1)
+
+    # Invoke start
+    ctx.invoke(start, config=config, api_host=api_host, api_port=api_port, foreground=foreground)
 
 
 @cli.command()
