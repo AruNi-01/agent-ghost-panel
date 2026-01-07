@@ -1,10 +1,11 @@
 {
   "name": "opencode-agent-ghost-panel",
-  "version": "0.1.6",
+  "version": "0.1.10",
   "description": "Agent Ghost Panel Plugin for OpenCode",
   "main": "index.js",
   "type": "module",
   "dependencies": {
-    "@opencode-ai/plugin": "^1.0.0"
+    "@opencode-ai/plugin": "^1.0.0",
+    "ws": "^8.18.0"
   }
 }
