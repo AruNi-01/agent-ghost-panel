@@ -666,7 +666,7 @@ def _configure_tmux_status_bar(session: str):
 
         # 右侧：时间 + 快捷键提示
         f"tmux set-option -t {session} status-right-length 120",
-        f"tmux set-option -t {session} status-right '#[fg=#45475a] #[bg=#45475a,fg=#cdd6f4] C-b w:窗口 n:下 p:上 #[bg=#a6e3a1,fg=#1e1e2e,bold] %H:%M '",
+        f"tmux set-option -t {session} status-right '#[fg=#45475a] #[bg=#45475a,fg=#cdd6f4] /agp-wind-back | /agp-wind-forward #[bg=#a6e3a1,fg=#1e1e2e,bold] %H:%M '",
 
         # 窗口列表样式
         f"tmux set-option -t {session} window-status-format '#[fg=#6c7086] #I:#W '",

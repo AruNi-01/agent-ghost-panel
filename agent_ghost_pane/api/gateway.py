@@ -175,7 +175,8 @@ class APIGateway:
                 lumen_cmd = "lumen diff"
 
             # 组合命令
-            full_cmd = f"{lumen_cmd}; tmux select-window -t {prev_window_id} && tmux kill-window -t {new_window_id}"
+            # full_cmd = f"{lumen_cmd}; tmux select-window -t {prev_window_id} && tmux kill-window -t {new_window_id}"
+            full_cmd = lumen_cmd
 
             # 5. 发送命令
             subprocess.run(
@@ -190,7 +191,7 @@ class APIGateway:
             # 6. 切换到新窗口
             subprocess.run(["tmux", "select-window", "-t", new_window_id], check=True)
 
-            return {"success": True, "message": f"Diff window '{window_name}' created. It will auto-close after exit."}
+            return {"success": True, "message": f"Diff window '{window_name}' created."}
         except subprocess.CalledProcessError as e:
             return {"error": f"Failed to execute tmux command: {e.stderr.decode() if e.stderr else str(e)}"}
         except Exception as e:
