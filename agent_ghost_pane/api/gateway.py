@@ -2,8 +2,14 @@
 
 import asyncio
 import json
-from typing import Dict, Any, Optional, Callable
-from dataclasses import dataclass, field
+import os
+import shlex
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict
+
 import websockets
 from websockets.server import WebSocketServerProtocol
 
@@ -77,36 +83,38 @@ class APIGateway:
     async def _handle_message(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """处理消息"""
         action = data.get("action")
+        if not action:
+            return {"error": "Missing action"}
 
-        if action == "execute":
-            return await self._execute_command(data)
-        elif action == "capture":
-            return await self._capture_pane(data)
-        elif action == "split":
-            return await self._split_pane(data)
-        elif action == "switch":
-            return await self._switch_pane(data)
-        elif action == "create_session":
-            return await self._create_session(data)
-        elif action == "destroy_session":
-            return await self._destroy_session(data)
-        elif action == "list_sessions":
-            return self._list_sessions()
-        elif action == "get_session":
-            return self._get_session(data)
-        elif action == "status":
-            return self._get_status()
-        elif action == "diff":
-            return await self._handle_diff(data)
-        elif action == "wind":
-            return await self._handle_wind(data)
-        else:
-            return {"error": f"Unknown action: {action}"}
+        async_handlers = {
+            "execute": self._execute_command,
+            "capture": self._capture_pane,
+            "split": self._split_pane,
+            "switch": self._switch_pane,
+            "create_session": self._create_session,
+            "destroy_session": self._destroy_session,
+            "diff": self._handle_diff,
+            "wind": self._handle_wind,
+        }
+
+        sync_handlers = {
+            "list_sessions": lambda _: self._list_sessions(),
+            "get_session": self._get_session,
+            "status": lambda _: self._get_status(),
+        }
+
+        handler = async_handlers.get(action)
+        if handler:
+            return await handler(data)
+
+        handler = sync_handlers.get(action)
+        if handler:
+            return handler(data)
+
+        return {"error": f"Unknown action: {action}"}
 
     async def _handle_wind(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """处理窗口导航请求"""
-        import subprocess
-        import os
 
         direction = data.get("direction")  # "back" 或 "forward"
         session_name = data.get("session")
@@ -138,12 +146,10 @@ class APIGateway:
 
     async def _handle_diff(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """处理 diff 请求"""
-        import os
-        import subprocess
-
         session_name = data.get("session", "agp-opencode")
         file_path = data.get("file")
         window_name = data.get("window", "diff")
+        repo_root = os.getcwd()
 
         # 检查 lumen
         result = subprocess.run(["which", "lumen"], capture_output=True)
@@ -154,46 +160,72 @@ class APIGateway:
             # 1. 检查会话
             subprocess.run(["tmux", "has-session", "-t", session_name], check=True, capture_output=True)
 
-            # 2. 获取当前窗口 ID，用于返回
-            result = subprocess.run(
-                ["tmux", "display-message", "-p", "#{window_id}"],
-                capture_output=True, text=True
-            )
-            prev_window_id = result.stdout.strip()
+            # 2. 计算 lumen 命令和工作目录
+            lumen_cwd = repo_root
+            lumen_args = ""
 
-            # 3. 创建新窗口
+            if file_path:
+                path_obj = Path(file_path).expanduser()
+                if not path_obj.is_absolute():
+                    path_obj = Path(repo_root) / path_obj
+                path_obj = path_obj.resolve()
+
+                if not path_obj.exists():
+                    return {"error": f"Path not found: {file_path}"}
+
+                if path_obj.is_dir():
+                    lumen_cwd = str(path_obj)
+                else:
+                    lumen_args = shlex.quote(str(path_obj))
+                    lumen_cwd = str(path_obj.parent)
+
+            lumen_cmd = "lumen diff" if not lumen_args else f"lumen diff {lumen_args}"
+            full_command = f"cd {shlex.quote(lumen_cwd)} && {lumen_cmd}"
+
+            # 3. 创建新窗口（先不执行命令）
             result = subprocess.run(
-                ["tmux", "new-window", "-d", "-t", session_name, "-n", window_name, "-P", "-F", "#{window_id}"],
-                check=True, capture_output=True, text=True
+                [
+                    "tmux",
+                    "new-window",
+                    "-d",
+                    "-t",
+                    session_name,
+                    "-n",
+                    window_name,
+                    "-P",
+                    "-F",
+                    "#{window_id}",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
             )
             new_window_id = result.stdout.strip()
 
-            # 4. 构建命令：执行完 lumen 后自动切回原窗口并销毁 diff 窗口
-            if file_path:
-                lumen_cmd = f"cd {file_path} && lumen diff"
-            else:
-                lumen_cmd = "lumen diff"
-
-            # 组合命令
-            # full_cmd = f"{lumen_cmd}; tmux select-window -t {prev_window_id} && tmux kill-window -t {new_window_id}"
-            full_cmd = lumen_cmd
-
-            # 5. 发送命令
+            # 4. 发送命令（增加延迟确保 shell 准备好）
+            time.sleep(0.3)  # 给 zsh 加载留出时间
             subprocess.run(
-                f"tmux send-keys -t {new_window_id} 'cd {os.getcwd()}' C-m",
-                shell=True, check=True, capture_output=True
-            )
-            subprocess.run(
-                f"tmux send-keys -t {new_window_id} '{full_cmd}' C-m",
+                f"tmux send-keys -t {new_window_id} {shlex.quote(full_command)} C-m",
                 shell=True, check=True, capture_output=True
             )
 
-            # 6. 切换到新窗口
-            subprocess.run(["tmux", "select-window", "-t", new_window_id], check=True)
+            # 5. 切换到新窗口
+            try:
+                subprocess.run(
+                    ["tmux", "select-window", "-t", new_window_id],
+                    check=True, capture_output=True
+                )
+            except subprocess.CalledProcessError:
+                # 如果切换失败，尝试使用窗口名称
+                subprocess.run(
+                    ["tmux", "select-window", "-t", f"{session_name}:{window_name}"],
+                    check=True, capture_output=True
+                )
 
-            return {"success": True, "message": f"Diff window '{window_name}' created."}
+            return {"success": True, "message": f"Diff window '{window_name}' created. Use /agp-wind-back or /agp-wind-forward to navigate."}
         except subprocess.CalledProcessError as e:
-            return {"error": f"Failed to execute tmux command: {e.stderr.decode() if e.stderr else str(e)}"}
+            error_msg = e.stderr.decode() if e.stderr else str(e)
+            return {"error": f"Failed to execute tmux command: {error_msg}"}
         except Exception as e:
             return {"error": str(e)}
 
@@ -338,6 +370,44 @@ class APIGateway:
             "session_count": len(self.session_manager.sessions),
             "connections": len(self._connections),
         }
+
+    def _configure_tmux_status_bar(self, session: str):
+        """配置 AGP tmux 会话的状态栏"""
+        import subprocess
+
+        # 状态栏样式配置
+        status_commands = [
+            # 基础样式
+            f"tmux set-option -t {session} status on",
+            f"tmux set-option -t {session} status-interval 1",
+
+            # 状态栏背景色
+            f"tmux set-option -t {session} status-style 'bg=#1e1e2e,fg=#cdd6f4'",
+
+            # 左侧：会话名 + 窗口信息
+            f"tmux set-option -t {session} status-left-length 50",
+            f"tmux set-option -t {session} status-left '#[bg=#89b4fa,fg=#1e1e2e,bold] 🤖 AGP #[bg=#45475a,fg=#89b4fa] #S #[bg=default,fg=#45475a] '",
+
+            # 右侧：时间 + 快捷键提示
+            f"tmux set-option -t {session} status-right-length 120",
+            f"tmux set-option -t {session} status-right '#[fg=#45475a] #[bg=#45475a,fg=#cdd6f4] /agp-wind-back | /agp-wind-forward #[bg=#a6e3a1,fg=#1e1e2e,bold] %H:%M '",
+
+            # 窗口列表样式
+            f"tmux set-option -t {session} window-status-format '#[fg=#6c7086] #I:#W '",
+            f"tmux set-option -t {session} window-status-current-format '#[bg=#fab387,fg=#1e1e2e,bold] #I:#W '",
+
+            # 窗口居中显示
+            f"tmux set-option -t {session} status-justify centre",
+
+            # 强制清除 status-format (如果它被设置了，会覆盖 status-left/right)
+            f"tmux set-option -u -t {session} status-format",
+        ]
+
+        for cmd in status_commands:
+            subprocess.run(cmd, shell=True, capture_output=True)
+
+        # 强制所有客户端更新
+        subprocess.run("tmux refresh-client -S", shell=True, capture_output=True)
 
     async def broadcast(self, message: Dict[str, Any]):
         """广播消息到所有客户端"""

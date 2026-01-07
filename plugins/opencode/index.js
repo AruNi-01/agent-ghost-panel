@@ -22,7 +22,7 @@ function callAgpDaemon(data) {
         }, 2000);
 
         ws.on("open", () => {
-            ws.send(json.stringify(data));
+            ws.send(JSON.stringify(data));
         });
 
         ws.on("message", (message) => {

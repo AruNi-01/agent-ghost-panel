@@ -759,7 +759,7 @@ def _is_port_open(port: int) -> bool:
 @click.option("--window", "-w", default="diff", help="diff 窗口名称")
 @click.option("--file", "-f", help="指定文件（默认当前目录）")
 def diff(session: str, window: str, file: Optional[str]):
-    """在 tmux 新窗口显示 git diff（使用 lumen）"""
+    """在 tmux 新窗口显示 git diff"""
     click.echo("📊 启动 diff 面板...")
 
     # 检查 lumen
@@ -784,16 +784,27 @@ def diff(session: str, window: str, file: Optional[str]):
 
     # 构建 lumen 命令
     if file:
-        cmd = f"cd {file} && lumen diff"
+        lumen_cmd = f"cd {file} && lumen diff"
     else:
-        cmd = "lumen diff"
+        lumen_cmd = "lumen diff"
 
     # 创建新窗口并执行 lumen
-    subprocess.run(f"tmux new-window -t {session} -n '{window}'", shell=True, capture_output=True)
-    subprocess.run(
-        f"tmux send-keys -t {session}:{window} 'cd {os.getcwd()}' C-m", shell=True, capture_output=True
-    )
-    subprocess.run(f"tmux send-keys -t {session}:{window} '{cmd}' C-m", shell=True, capture_output=True)
+    subprocess.run(["tmux", "new-window", "-t", session, "-n", window], capture_output=True)
+
+    # 重新配置状态栏，防止丢失
+    _configure_tmux_status_bar(session)
+
+    # 发送命令到新窗口
+    target = f"{session}:{window}"
+    subprocess.run(["tmux", "send-keys", "-t", target, "clear", "C-m"], capture_output=True)
+    subprocess.run(["tmux", "send-keys", "-t", target, f"cd {os.getcwd()}", "C-m"], capture_output=True)
+    subprocess.run(["tmux", "send-keys", "-t", target, lumen_cmd, "C-m"], capture_output=True)
+
+    # 切换到新窗口
+    try:
+        subprocess.run(["tmux", "select-window", "-t", target], capture_output=True)
+    except Exception:
+        pass
 
     click.echo("✅ diff 面板已创建")
     click.echo(f"   窗口名称: {window}")
